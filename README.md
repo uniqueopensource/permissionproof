@@ -4,7 +4,7 @@
 
 A customer should be able to read an order they own. In the included shop, the regression fixture removes that permission from the API. The interface still shows the order and the database still returns it. PermissionProof points to the API row for `owner-read`.
 
-[![CI](https://github.com/Unique50101/permissionproof/actions/workflows/ci.yml/badge.svg)](https://github.com/Unique50101/permissionproof/actions/workflows/ci.yml) · [MIT license](LICENSE) · [UniqueOSS project directory](https://uniqueoss.com/#projects)
+[![CI](https://github.com/Unique50101/permissionproof/actions/workflows/ci.yml/badge.svg)](https://github.com/Unique50101/permissionproof/actions/workflows/ci.yml) · [MIT license](LICENSE) · [PermissionProof install options](https://uniqueoss.com/#permissionproof-packages)
 
 ## Install the developer preview
 

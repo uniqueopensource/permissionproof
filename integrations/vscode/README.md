@@ -30,4 +30,4 @@ The extension checks the structure of the JSON file. To compare the shop's actua
 npx --yes permissionproof@0.1.0-dev.1 test --demo corrected
 ```
 
-[CLI and evidence guide](https://github.com/Unique50101/permissionproof/blob/main/docs/guide.md) · [Source repository](https://github.com/Unique50101/permissionproof)
+[PermissionProof install options](https://uniqueoss.com/#permissionproof-packages) · [CLI and evidence guide](https://github.com/Unique50101/permissionproof/blob/main/docs/guide.md) · [Source repository](https://github.com/Unique50101/permissionproof)
