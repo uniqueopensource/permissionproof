@@ -21,7 +21,7 @@ permissionproof test --demo corrected
 | [Python wrapper](https://pypi.org/project/permissionproof/0.1.0.dev1/) | Install the CLI above, then run `python -m pip install permissionproof==0.1.0.dev1` |
 | [GitHub Action](https://github.com/marketplace/actions/permissionproof) | Add `uses: Unique50101/permissionproof@v0.1.0-dev.1` to a workflow step after generating evidence |
 | [VS Code extension](https://marketplace.visualstudio.com/items?itemName=uniqueoss.permissionproof) | `code --install-extension uniqueoss.permissionproof` installs the schema extension for VS Code 1.90 or newer |
-| [MCP server](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Unique50101%2Fpermissionproof/versions/0.1.0-dev.1) | Start the stdio server with `npx -y permissionproof@0.1.0-dev.1 mcp` |
+| [MCP server](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Unique50101%2Fpermissionproof/versions/0.1.0-dev.1) | [Open the MCP install prompt in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522permissionproof%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522permissionproof%25400.1.0-dev.1%2522%252C%2522mcp%2522%255D%257D), or start the local stdio server with `npx -y permissionproof@0.1.0-dev.1 mcp` in your MCP client. Both require Node.js 24.12+. |
 
 The [GitHub pre-release](https://github.com/Unique50101/permissionproof/releases/tag/v0.1.0-dev.1) includes the CLI tarball, Python wheel, VSIX and SHA-256 checksums.
 
