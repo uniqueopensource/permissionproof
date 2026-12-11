@@ -65,7 +65,7 @@ steps:
     with:
       persist-credentials: false
   # Run your project's normal tests here to produce evidence.json.
-  - uses: Unique50101/permissionproof@318d1006649c6bcb56a720a2cb26b47145d5c4ad
+  - uses: uniqueopensource/permissionproof@318d1006649c6bcb56a720a2cb26b47145d5c4ad
     with:
       config: permissionproof.json
       evidence: evidence.json

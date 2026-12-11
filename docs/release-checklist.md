@@ -1,6 +1,6 @@
 # Developer preview release checklist
 
-Version: 0.1.0-dev.1. The public repository can be used from source. The preview packaging workflow builds an npm tarball, Python wheel, VSIX and checksum manifest. Its explicit draft option prepares a maintainer-reviewed GitHub release. The [public release](https://github.com/Unique50101/permissionproof/releases/tag/v0.1.0-dev.1) includes the tested artifacts and checksums. See the [installation commands](../README.md#install-the-developer-preview).
+Version: 0.1.0-dev.1. The public repository can be used from source. The preview packaging workflow builds an npm tarball, Python wheel, VSIX and checksum manifest. Its explicit draft option prepares a maintainer-reviewed GitHub release. The [public release](https://github.com/uniqueopensource/permissionproof/releases/tag/v0.1.0-dev.1) includes the tested artifacts and checksums. See the [installation commands](../README.md#install-the-developer-preview).
 
 | Gate | Evidence |
 |---|---|
@@ -12,7 +12,7 @@ Version: 0.1.0-dev.1. The public repository can be used from source. The preview
 | Audit | npm audit for root and emulator example dependency trees |
 | Public registries | Preview published to npm, PyPI and the official MCP Registry. The reusable Action is listed on GitHub Marketplace. |
 | VS Code Marketplace | Publisher `uniqueoss`, extension `permissionproof`, regular release `0.2.0`. Clean install and editor-host checks cover the package, completion and diagnostics. |
-| Website | Project card and five installation rows merged in [directory PR 1](https://github.com/Unique50101/unique-website/pull/1) and [package PR 2](https://github.com/Unique50101/unique-website/pull/2). The [dropdown](https://uniqueoss.com/#permissionproof-packages) was tested at desktop and mobile widths, including keyboard operation and all five copy buttons. |
+| Website | Project card and five installation rows merged in [directory PR 1](https://github.com/uniqueopensource/unique-website/pull/1) and [package PR 2](https://github.com/uniqueopensource/unique-website/pull/2). The [dropdown](https://uniqueoss.com/#permissionproof-packages) was tested at desktop and mobile widths, including keyboard operation and all five copy buttons. |
 
 ## Remaining implementation
 

@@ -6,7 +6,7 @@
 	"icon": "icon.png",
 	"publisher": "uniqueoss",
 	"license": "MIT",
-	"repository": "https://github.com/Unique50101/permissionproof",
+	"repository": "https://github.com/uniqueopensource/permissionproof",
 	"engines": {
 		"vscode": "^1.90.0"
 	},

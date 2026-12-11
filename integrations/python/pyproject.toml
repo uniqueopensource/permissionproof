@@ -10,8 +10,8 @@ authors = [{name = "Unique Open Sources"}]
 requires-python = ">=3.9"
 license = "MIT"
 [project.urls]
-Repository = "https://github.com/Unique50101/permissionproof"
-Documentation = "https://github.com/Unique50101/permissionproof/blob/main/docs/guide.md"
-Issues = "https://github.com/Unique50101/permissionproof/issues"
+Repository = "https://github.com/uniqueopensource/permissionproof"
+Documentation = "https://github.com/uniqueopensource/permissionproof/blob/main/docs/guide.md"
+Issues = "https://github.com/uniqueopensource/permissionproof/issues"
 [tool.setuptools]
 py-modules = ["permissionproof"]

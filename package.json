@@ -6,7 +6,7 @@
 	"license": "MIT",
 	"author": "Unique Open Sources",
 	"repository": "github:Unique50101/permissionproof",
-	"homepage": "https://github.com/Unique50101/permissionproof#readme",
+	"homepage": "https://github.com/uniqueopensource/permissionproof#readme",
 	"engines": {
 		"node": ">=24.12.0"
 	},

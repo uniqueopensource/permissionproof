@@ -13,4 +13,4 @@ print(exit_code, results["counts"])
 print(report("run.json", format="markdown"))
 ```
 
-The wrapper preserves the CLI's failure and incomplete outcomes. [Contract and evidence guide](https://github.com/Unique50101/permissionproof/blob/main/docs/guide.md).
+The wrapper preserves the CLI's failure and incomplete outcomes. [Contract and evidence guide](https://github.com/uniqueopensource/permissionproof/blob/main/docs/guide.md).
