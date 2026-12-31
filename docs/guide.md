@@ -33,7 +33,7 @@ A **read** observation requires a known-present synthetic fixture, a decision an
 | Command | Behavior |
 |---|---|
 | `init --yes --out policy.yml` | Writes a fresh editable template. JSON syntax is valid YAML. Existing files are protected. |
-| `discover --root .` | Lists technology markers and paths. Permissions remain unknown until reviewed. |
+| `discover --root .` | Lists technology markers and paths. `skipped` counts excluded entries encountered, including unsafe names, oversized manifests and ignored folders. A skipped folder counts once. `truncated` flags a depth or entry limit. Permissions remain unknown until reviewed. |
 | `validate --config policy.yml` | Checks schemas and references. |
 | `test --config policy.yml --evidence evidence.json --save run.json` | Evaluates all declared mappings and persists a reusable run bundle. |
 | `test --demo corrected` or `test --demo regression` | Executes the local shop. |

@@ -1,5 +1,5 @@
 import { opendirSync, lstatSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 const names: Record<string, string> = {
 	"firebase.json": "firebase",
 	"firestore.rules": "firestore",
@@ -28,15 +28,18 @@ const deps: Record<string, string> = {
 export function discover(root: string) {
 	const findings: { technology: string; path: string; basis: string }[] = [];
 	let visited = 0,
+		skipped = 0,
 		truncated = false;
 	function walk(dir: string, depth: number) {
 		const handle = opendirSync(dir);
 		try {
 			for (let entry = handle.readSync(); entry; entry = handle.readSync()) {
-				if (++visited > 12000) {
+				if (visited >= 12000) {
+					skipped++;
 					truncated = true;
 					break;
 				}
+				visited++;
 				if (
 					entry.name.startsWith(".") ||
 					[
@@ -47,24 +50,43 @@ export function discover(root: string) {
 						"coverage",
 						"venv",
 					].includes(entry.name) ||
-					entry.isSymbolicLink()
-				)
-					continue;
-				const abs = join(dir, entry.name),
-					path = relative(root, abs).split("\\").join("/");
-				if (!/^[a-zA-Z0-9_./@-]{1,240}$/.test(path)) continue;
-				if (entry.isDirectory()) {
-					if (depth < 10) walk(abs, depth + 1);
-					else truncated = true;
+					entry.isSymbolicLink() ||
+					/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(entry.name)
+				) {
+					skipped++;
 					continue;
 				}
-				if (!entry.isFile()) continue;
+				const abs = join(dir, entry.name),
+					path = relative(root, abs).split(sep).join("/");
+				if (path.length > 240) {
+					skipped++;
+					continue;
+				}
+				if (entry.isDirectory()) {
+					if (depth < 10) walk(abs, depth + 1);
+					else {
+						skipped++;
+						truncated = true;
+					}
+					continue;
+				}
+				if (!entry.isFile()) {
+					skipped++;
+					continue;
+				}
 				const add = (technology: string, basis: string) =>
 					findings.push({ technology, path, basis });
 				if (Object.hasOwn(names, entry.name))
 					add(names[entry.name], "filename");
 				if (path.endsWith("supabase/config.toml")) add("supabase", "filename");
-				if (entry.name === "package.json" && lstatSync(abs).size < 256000) {
+				if (
+					(entry.name === "package.json" && lstatSync(abs).size >= 256000) ||
+					(entry.name === "requirements.txt" && lstatSync(abs).size >= 100000)
+				) {
+					skipped++;
+					continue;
+				}
+				if (entry.name === "package.json") {
 					try {
 						const pkg = JSON.parse(readFileSync(abs, "utf8"));
 						for (const dep of Object.keys({
@@ -76,7 +98,7 @@ export function discover(root: string) {
 						add("unknown", "unreadable-manifest");
 					}
 				}
-				if (entry.name === "requirements.txt" && lstatSync(abs).size < 100000) {
+				if (entry.name === "requirements.txt") {
 					const text = readFileSync(abs, "utf8");
 					for (const pkg of ["fastapi", "django"])
 						if (new RegExp("^" + pkg + "(?:[=<>~! ;\\[]|$)", "im").test(text))
@@ -90,6 +112,7 @@ export function discover(root: string) {
 	walk(root, 0);
 	return {
 		visited,
+		skipped,
 		truncated,
 		findings: findings.sort(
 			(a, b) =>
