@@ -33,7 +33,7 @@ jobs:
           npm install --global permissionproof@0.1.0-dev.1
           permissionproof test --demo corrected --save "$RUNNER_TEMP/run.json"
           python scripts/python-smoke.py "$RUNNER_TEMP/run.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pypi-distributions
           path: distributions/

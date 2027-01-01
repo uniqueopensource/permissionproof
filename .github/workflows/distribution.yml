@@ -51,7 +51,7 @@ jobs:
           python scripts/python-smoke.py "$RUNNER_TEMP/run.json"
           unzip -t release-files/*.vsix
           cd release-files && sha256sum * > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: permissionproof-preview
           path: release-files/
