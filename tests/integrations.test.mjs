@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
 import {
 	mkdtempSync,
 	writeFileSync,
@@ -255,4 +257,41 @@ test("commands that do not run the shop write nothing to stderr", () => {
 	} finally {
 		rmSync(d, { recursive: true, force: true });
 	}
+});
+
+test("dashboard moves off a busy default port, but never off a chosen one", async (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "pp-port-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const run = join(dir, "run.json");
+	assert.equal(invoke("test", "--demo", "corrected", "--save", run).status, 0);
+	const hold = async (port) => {
+		const server = createServer();
+		// If another program already uses the port, it is busy as well.
+		await new Promise((done) =>
+			server
+				.once("listening", done)
+				.once("error", done)
+				.listen(port, "127.0.0.1"),
+		);
+		t.after(() => server.close());
+		return server.address()?.port ?? port;
+	};
+
+	await hold(4173);
+	const child = spawn(process.execPath, [cli, "dashboard", "--run", run]);
+	t.after(() => child.kill());
+	const [line] = await Promise.race([
+		once(child.stdout, "data"),
+		once(child, "exit"),
+	]);
+	const [, port] = /127\.0\.0\.1:(\d+)\//.exec(String(line));
+	assert.notEqual(port, "4173");
+	assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
+
+	const chosen = String(await hold(0));
+	const busy = invoke("dashboard", "--run", run, "--port", chosen);
+	assert.equal(busy.status, 2);
+	assert.equal(busy.stdout, "");
+	assert.ok(busy.stderr.includes(chosen));
+	assert.match(busy.stderr, /--port/);
 });
