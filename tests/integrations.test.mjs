@@ -553,8 +553,4 @@ test("commands that do not run the shop write nothing to stderr", () => {
 	}
 });
 
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
-import { get } from "node:http";
-import { createServer } from "node:net";
 });
