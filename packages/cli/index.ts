@@ -385,25 +385,35 @@ export async function main(argv: string[]) {
 				);
 				return;
 			case "dashboard": {
-				const port = Number(s("port") ?? 4173);
-				if (!Number.isInteger(port) || port < 0 || port > 65535)
+				const rawPort = s("port");
+				const userSpecifiedPort = rawPort !== undefined;
+				const initialPort = Number(rawPort ?? 4173);
+				if (!Number.isInteger(initialPort) || initialPort < 0 || initialPort > 65535)
 					throw Error("Invalid port");
-				const server = serveDashboard(
-					html(
-						readRun(need("run")),
-						s("before") ? readRun(need("before")) : undefined,
-					),
-					port,
+				const page = html(
+					readRun(need("run")),
+					s("before") ? readRun(need("before")) : undefined,
 				);
-				server.on("listening", () => {
-					const a = server.address();
-					if (a && typeof a !== "string")
-						console.log("Dashboard http://127.0.0.1:" + a.port + "/");
-				});
-				server.on("error", () => {
-					console.error("Dashboard could not open its local port");
-					process.exitCode = 2;
-				});
+				const startDashboard = (port: number, allowFallback: boolean): void => {
+					const server = serveDashboard(page, port);
+					server.on("listening", () => {
+						const a = server.address();
+						if (a && typeof a !== "string")
+							console.log("Dashboard http://127.0.0.1:" + a.port + "/");
+					});
+					server.on("error", (err: NodeJS.ErrnoException) => {
+						if (allowFallback && err?.code === "EADDRINUSE") {
+							const nextPort = port > 0 && port < 65535 ? port + 1 : 0;
+							startDashboard(nextPort, nextPort !== 0);
+							return;
+						}
+						console.error(
+							`Dashboard could not open local port ${port}. Try --port <port>.`,
+						);
+						process.exitCode = 2;
+					});
+				};
+				startDashboard(initialPort, !userSpecifiedPort);
 				return;
 			}
 			default:

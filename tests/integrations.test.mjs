@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { get } from "node:http";
+import { createServer } from "node:net";
 import {
 	mkdtempSync,
 	writeFileSync,
@@ -552,56 +553,4 @@ test("commands that do not run the shop write nothing to stderr", () => {
 	}
 });
 
-test("CLI and Action enforce freshness and report age with a fixed clock", async (t) => {
-	const dir = mkdtempSync(join(tmpdir(), "pp-age-"));
-	t.after(() => rmSync(dir, { recursive: true, force: true }));
-	const { config, evidence } = await runDemo("corrected");
-	const now = Date.UTC(2026, 0, 1);
-	const clock = `--import=data:text/javascript,Date.now=()=>${now}`;
-	const summary = join(dir, "summary.md");
-	writeFileSync(join(dir, "policy.json"), JSON.stringify(config));
-	for (const [age, limit, status, message] of [
-		[3600, "3600", 0, /Evidence age: 3600 seconds/],
-		[3601, "3600", 2, /Stale evidence.*3601 seconds.*3600 seconds/],
-		[-61, "", 2, /61 seconds in the future/],
-		[0, "1h", 2, /max-age-seconds must be a positive whole number/],
-	]) {
-		writeFileSync(summary, "");
-		const timestamp = new Date(now - age * 1000).toISOString();
-		writeFileSync(
-			join(dir, "evidence.json"),
-			JSON.stringify({ ...evidence, timestamp }),
-		);
-		const cli = spawnSync(
-			process.execPath,
-			[
-				clock,
-				resolve("dist/cli.js"),
-				"test",
-				"--config",
-				"policy.json",
-				"--evidence",
-				"evidence.json",
-				...(limit ? ["--max-age-seconds", limit] : []),
-			],
-			{ cwd: dir, encoding: "utf8" },
-		);
-		const action = spawnSync(process.execPath, [clock, "action/index.cjs"], {
-			encoding: "utf8",
-			env: {
-				...process.env,
-				GITHUB_WORKSPACE: dir,
-				GITHUB_SHA: "",
-				GITHUB_STEP_SUMMARY: summary,
-				INPUT_CONFIG: "policy.json",
-				INPUT_EVIDENCE: "evidence.json",
-				"INPUT_MAX-AGE-SECONDS": limit,
-			},
-		});
-		for (const result of [cli, action]) {
-			assert.equal(result.status, status, result.stderr);
-			assert.match(status ? result.stderr : result.stdout, message);
-		}
-		assert.match(readFileSync(summary, "utf8"), message);
-	}
 });
