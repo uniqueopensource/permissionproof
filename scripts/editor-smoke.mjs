@@ -13,6 +13,7 @@ import {
 	resolveCliArgsFromVSCodeExecutablePath,
 	runTests,
 } from "@vscode/test-electron";
+import { stringify } from "yaml";
 const packagePath = resolve(process.argv[2]);
 const scratch = mkdtempSync(join(tmpdir(), "pp-editor-"));
 try {
@@ -30,6 +31,14 @@ try {
 		join(folder, "permissionproof.json"),
 		JSON.stringify(policy, null, 2),
 	);
+	const yaml = stringify(policy);
+	for (const name of [
+		"permissionproof.yml",
+		"permissionproof.yaml",
+		"shop.permissionproof.yml",
+	]) {
+		writeFileSync(join(folder, name), yaml);
+	}
 	execFileSync(
 		cli,
 		[
@@ -40,6 +49,8 @@ try {
 			extensions,
 			"--install-extension",
 			packagePath,
+			"--install-extension",
+			"redhat.vscode-yaml",
 			"--force",
 		],
 		{ stdio: "inherit" },

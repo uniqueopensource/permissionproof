@@ -1,10 +1,55 @@
-# <img src="assets/permissionproof.svg" alt="" width="32" align="center"> PermissionProof
+<div align="center">
 
-**Test every permission before you ship.** A local-first authorization contract checker from Unique Open Sources. Declare what an actor may do once, and see the evidence for each application layer side by side.
+<h1><img src="assets/permissionproof.svg" width="34" alt=""> PermissionProof</h1>
+
+**Test every permission before you ship.**
+
+Declare what an actor may do once, and see the evidence for each layer side by side.
+
+[MIT license](LICENSE) · [PermissionProof install options](https://uniqueoss.com/#permissionproof-packages)
+
+[![npm version](https://img.shields.io/npm/v/permissionproof?logo=npm&logoColor=white&label=npm&color=CB3837)](https://www.npmjs.com/package/permissionproof)
+[![Docker pulls](https://img.shields.io/docker/pulls/uniqueoss/permissionproof?logo=docker&logoColor=white&label=docker%20pulls&color=2496ED)](https://hub.docker.com/r/uniqueoss/permissionproof)
+[![CI](https://github.com/uniqueopensource/permissionproof/actions/workflows/ci.yml/badge.svg)](https://github.com/uniqueopensource/permissionproof/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT-2EA44F)](LICENSE)
+
+</div>
+
+**npx (Node.js)**
+
+```sh
+npx permissionproof test --demo corrected
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/install.ps1 | iex
+```
+
+**Windows (Command Prompt)**
+
+```bat
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/install.ps1 | iex"
+```
+
+**macOS and Linux (Terminal)**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/install.sh | sh
+```
+
+Works on a computer without Node.js or Python. Everything it needs comes along. Run it again any time to update.
+
+Then run it. If the command is not found, open a new terminal window first.
+
+```sh
+permissionproof test --demo corrected
+```
+
+A local-first authorization contract checker from Unique Open Sources. Declare what an actor may do once, and see the evidence for each application layer side by side.
 
 A customer should be able to read an order they own. In the included shop, the regression fixture removes that permission from the API. The interface still shows the order and the database still returns it. PermissionProof points to the API row for `owner-read`.
-
-[![Docker pulls](https://img.shields.io/docker/pulls/uniqueoss/permissionproof?logo=docker&logoColor=white&label=docker%20pulls&color=2496ED)](https://hub.docker.com/r/uniqueoss/permissionproof) [![CI](https://github.com/uniqueopensource/permissionproof/actions/workflows/ci.yml/badge.svg)](https://github.com/uniqueopensource/permissionproof/actions/workflows/ci.yml) · [MIT license](LICENSE) · [PermissionProof install options](https://uniqueoss.com/#permissionproof-packages)
 
 ## Install the developer preview
 
@@ -86,3 +131,19 @@ The shop executes a rendered component, in-process REST handler and in-memory SQ
 - [Test results and benchmarks](docs/test-report.md)
 - [Release checklist and roadmap](docs/release-checklist.md)
 - [Contributing](CONTRIBUTING.md) · [Security reporting](SECURITY.md) · [MIT license](LICENSE)
+
+<!-- CONTRIBUTORS:START -->
+<h2>Contributors <a href="https://github.com/uniqueopensource/permissionproof/graphs/contributors"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/count.svg" alt="10" height="20" align="top"/></a></h2>
+<p>
+  <a href="https://github.com/KPhanindraReddy" title="KPhanindraReddy"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/kphanindrareddy.svg" width="40" height="40" alt="KPhanindraReddy"/></a>
+  <a href="https://github.com/claude" title="claude"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/claude.svg" width="40" height="40" alt="claude"/></a>
+  <a href="https://github.com/jamalstingray" title="jamalstingray"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/jamalstingray.svg" width="40" height="40" alt="jamalstingray"/></a>
+  <a href="https://github.com/Murtuza-Chawala" title="Murtuza-Chawala"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/murtuza-chawala.svg" width="40" height="40" alt="Murtuza-Chawala"/></a>
+  <a href="https://github.com/durgeshmatam" title="durgeshmatam"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/durgeshmatam.svg" width="40" height="40" alt="durgeshmatam"/></a>
+  <a href="https://github.com/Ankitkumar1141" title="Ankitkumar1141"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/ankitkumar1141.svg" width="40" height="40" alt="Ankitkumar1141"/></a>
+  <a href="https://github.com/ThePeruCoder" title="ThePeruCoder"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/theperucoder.svg" width="40" height="40" alt="ThePeruCoder"/></a>
+  <a href="https://github.com/Viraj-Anand" title="Viraj-Anand"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/viraj-anand.svg" width="40" height="40" alt="Viraj-Anand"/></a>
+  <a href="https://github.com/Phoenix0531-sudo" title="Phoenix0531-sudo"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/phoenix0531-sudo.svg" width="40" height="40" alt="Phoenix0531-sudo"/></a>
+  <a href="https://github.com/sar-kaar" title="sar-kaar"><img src="https://raw.githubusercontent.com/uniqueopensource/permissionproof/main/.github/contributors/sar-kaar.svg" width="40" height="40" alt="sar-kaar"/></a>
+</p>
+<!-- CONTRIBUTORS:END -->

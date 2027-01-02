@@ -13,6 +13,81 @@ import { parseConfig } from "../dist/packages/config/index.js";
 import { runDemo, demoConfig } from "../dist/examples/shop/index.js";
 const cfg = demoConfig(),
 	pos = cfg.requirements[0];
+test("policy errors name requirements and fields without exposing actors", () => {
+	const actor = "private-user";
+	const missing = { ...pos, id: "read-orders", actor };
+	delete missing.severity;
+	assert.throws(
+		() =>
+			validate({
+				...cfg,
+				identities: {
+					[actor]: { role: "user", tenant: "store", session: "bad" },
+				},
+				requirements: [
+					missing,
+					{
+						...pos,
+						id: "edit-orders",
+						actor,
+						extra: "private-value",
+						expect: "no",
+					},
+				],
+			}),
+		({ message }) => {
+			assert.match(message, /read-orders.*severity/);
+			assert.match(message, /edit-orders.*extra/);
+			assert.match(message, /edit-orders.*expect.*allow.*deny/);
+			assert.match(message, /session.*active.*guest.*expired/);
+			assert.doesNotMatch(message, /private-user|private-value/);
+			return true;
+		},
+	);
+});
+test("policy errors use a one-based position if the ID is missing", () => {
+	const missing = { ...pos };
+	delete missing.id;
+	assert.throws(
+		() => validate({ ...cfg, requirements: [pos, missing] }),
+		/requirement #2: missing field id/,
+	);
+});
+test("policy errors collect duplicate IDs and unknown actors without naming them", () => {
+	const other = { ...pos, actor: "private-missing-actor" };
+	assert.throws(
+		() => validate({ ...cfg, requirements: [pos, other] }),
+		({ message }) => {
+			assert.match(message, /Duplicate requirement ID/);
+			assert.match(message, /Unknown actor on/);
+			assert.doesNotMatch(message, /private-missing-actor/);
+			return true;
+		},
+	);
+});
+test("oversized policies report only the requirement limit", () => {
+	const requirements = Array(2001).fill(pos);
+	assert.throws(
+		() => validate({ ...cfg, requirements }),
+		/^Error: Invalid policy at \/requirements: [^\n]*2000[^\n]*$/,
+	);
+});
+test("policy errors limit the number of diagnostics", () => {
+	const requirements = Array.from({ length: 15 }, (_, i) => ({
+		...pos,
+		id: `order-${i}`,
+		expect: "invalid",
+	}));
+	assert.throws(
+		() => validate({ ...cfg, requirements }),
+		({ message }) => {
+			assert.match(message, /order-0\b/);
+			assert.doesNotMatch(message, /order-14\b/);
+			assert.match(message, /5 more/);
+			return true;
+		},
+	);
+});
 function sample(o, expect = "allow", effect = "read") {
 	const c = {
 		...cfg,
@@ -281,4 +356,37 @@ test("cross-layer grouping, threshold, comparison and changed scope", async () =
 			remediation({ ...before.rows[0], status: "failed", layer }).length > 20,
 		);
 	assert.ok(remediation(after.rows[0]).length > 20);
+});
+
+test("evidence age limits include the boundary and preserve digest and incomplete checks", (t) => {
+	const now = Date.UTC(2026, 0, 1);
+	t.mock.timers.enable({ apis: ["Date"], now });
+	const evidence = evidenceFor(cfg, []);
+	const atAge = (ms) => ({
+		...evidence,
+		timestamp: new Date(now - ms).toISOString(),
+	});
+	const options = { maxAgeSeconds: 3600 };
+	assert.throws(
+		() => evaluate(cfg, atAge(3600001), options),
+		/3600\.001 seconds.*3600 seconds/,
+	);
+	const report = evaluate(cfg, atAge(3600000), options);
+	assert.equal(report.evidenceAgeSeconds, 3600);
+	assert.equal(gate(report), 3);
+	assert.equal(gate(evaluate(cfg, atAge(365 * 86400000))), 3);
+	assert.equal(evaluate(cfg, atAge(-60000), options).evidenceAgeSeconds, 0);
+	assert.throws(
+		() => evaluate(cfg, atAge(-60001)),
+		/60\.001 seconds in the future/,
+	);
+	assert.throws(
+		() => evaluate(cfg, { ...atAge(3600001), policy: "wrong" }, options),
+		/policy digest mismatch/,
+	);
+	for (const maxAgeSeconds of [0, -1, 1.5, NaN, Infinity, 2 ** 53])
+		assert.throws(
+			() => evaluate(cfg, evidence, { maxAgeSeconds }),
+			/max-age-seconds/,
+		);
 });

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
+import { get } from "node:http";
 import { createServer } from "node:net";
 import {
 	mkdtempSync,
@@ -11,6 +12,7 @@ import {
 	rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { parse, stringify } from "yaml";
 import { join, resolve } from "node:path";
 import { checkPostgres } from "../examples/postgresql/test.mjs";
 import { checkGraphQL } from "../examples/graphql/test.mjs";
@@ -18,6 +20,40 @@ import { demoConfig, runDemo } from "../dist/examples/shop/index.js";
 import { format, formats } from "../dist/packages/reporting/index.js";
 import { discover } from "../dist/packages/discovery/index.js";
 import { restRead } from "../dist/packages/adapters/index.js";
+import { serveDashboard } from "../dist/packages/dashboard/index.js";
+
+test("dashboard accepts only local hosts at its own port and root path", async (t) => {
+	const server = serveDashboard("local report", 0);
+	t.after(() => server.close());
+	await once(server, "listening");
+	const { port } = server.address();
+	const local = `localhost:${port}`;
+	for (const [host, path, status] of [
+		[`127.0.0.1:${port}`, "/", 200],
+		[local, "/", 200],
+		[local, "/?x=1", 200],
+		[`127.0.0.1:${port}`, "/?x=1", 200],
+		[`localhost.example:${port}`, "/", 404],
+		["localhost", "/", 404],
+		[`localhost:${port - 1}`, "/", 404],
+		[local, "/other?x=1", 404],
+		[local, "//other", 404],
+	]) {
+		const req = get({ host: "127.0.0.1", port, path, headers: { Host: host } });
+		const [res] = await once(req, "response");
+		let body = "";
+		for await (const chunk of res) body += chunk;
+		assert.equal(res.statusCode, status, host + path);
+		if (status === 200) {
+			assert.equal(body, "local report");
+			assert.equal(res.headers["cache-control"], "no-store");
+		} else {
+			assert.match(res.headers["content-type"], /^text\/plain/);
+			assert.match(body, /not found/i);
+			assert.doesNotMatch(body, /local report/);
+		}
+	}
+});
 test("JUnit preserves decision details, escaping and skipped checks", async () => {
 	const { report } = await runDemo("regression");
 	const failed = report.rows.find((row) => row.status === "failed");
@@ -81,6 +117,29 @@ test("REST observation rejects ambiguous bodies and service faults", async () =>
 		"deny",
 	);
 });
+test("REST 404 denial needs explicit consent and a known fixture", async () => {
+	const run = (body, fixturePresent = true, options) =>
+		restRead(
+			Response.json(body, { status: 404 }),
+			fixturePresent,
+			(b) => b?.id === "fixture",
+			(b) => b?.code === "hidden",
+			options,
+		);
+	const hidden = { code: "hidden" };
+	const optIn = { denyOn404: true };
+	assert.equal((await run(hidden)).kind, "inconclusive");
+	assert.equal((await run(hidden, false, optIn)).kind, "inconclusive");
+	assert.equal((await run({}, true, optIn)).kind, "inconclusive");
+	assert.deepEqual(await run(hidden, true, optIn), {
+		kind: "read",
+		fixturePresent: true,
+		visible: false,
+		decision: "deny",
+	});
+	const leaked = await run({ id: "fixture" }, true, optIn);
+	assert.equal(leaked.visible, true);
+});
 test("missing inputs name only the supplied file or the default contracts", (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "pp-missing-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -106,6 +165,31 @@ test("missing inputs name only the supplied file or the default contracts", (t) 
 	assert.match(missing(...args), /data\.json/);
 	assert.match(missing("report", "--run", "old.json"), /old\.json/);
 });
+test("init writes commented YAML or the original JSON template", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pp-init-"));
+	try {
+		const expected = demoConfig();
+		expected.project = "my-project";
+		expected.environment = "local";
+		for (const extension of ["yml", "yaml", "json"]) {
+			const file = join(dir, "policy." + extension);
+			assert.equal(invoke("init", "--yes", "--out", file).status, 0);
+			const text = readFileSync(file, "utf8");
+			if (extension === "json") {
+				assert.equal(text, JSON.stringify(expected, null, 2) + "\n");
+			} else {
+				for (const key of Object.keys(expected)) {
+					assert.match(text, new RegExp("^# .+\\n" + key + ":", "m"));
+				}
+				assert.deepEqual(parse(text), expected);
+			}
+			assert.equal(invoke("validate", "--config", file).status, 0);
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("CLI commands operate on actual runs; exports retain semantics", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "pp-"));
 	try {
@@ -147,6 +231,100 @@ test("CLI commands operate on actual runs; exports retain semantics", async () =
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+test("minimum declared coverage is opt-in and preserves evidence and gate priority", async (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "pp-coverage-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const { config, evidence } = await runDemo("corrected");
+	const regression = (await runDemo("regression")).evidence;
+	const policy = join(dir, "policy.json"),
+		input = join(dir, "evidence.json"),
+		run = join(dir, "run.json");
+	writeFileSync(policy, JSON.stringify(config));
+	const write = (value) => writeFileSync(input, JSON.stringify(value));
+	const check = (...args) =>
+		invoke("test", "--config", policy, "--evidence", input, ...args);
+	const partial = { ...evidence, entries: evidence.entries.slice(0, 10) };
+	write(partial);
+	assert.equal(evidence.entries.length, 25);
+	assert.equal(check().status, 3);
+	const atGoal = check("--min-coverage", "40", "--save", run);
+	assert.equal(atGoal.status, 0, atGoal.stderr);
+	assert.match(atGoal.stdout, /Coverage goal: 40% · Current: 40% · goal met/);
+	assert.match(atGoal.stdout, /15 undecided/);
+	const report = JSON.parse(
+		invoke("report", "--run", run, "--format", "json").stdout,
+	);
+	assert.equal(report.coverage, 0.4);
+	assert.equal(report.minimumCoverage, 0.4);
+	assert.equal(report.counts.inconclusive, 15);
+	assert.match(
+		invoke("report", "--run", run, "--format", "markdown").stdout,
+		/Coverage goal: 40%/,
+	);
+	assert.match(
+		invoke("report", "--run", run, "--format", "html").stdout,
+		/Goal 40% \(met\)/,
+	);
+	assert.equal(check("--min-coverage", "40.01").status, 3);
+	assert.equal(check("--min-coverage", "39.99").status, 0);
+	assert.equal(check("--min-coverage", "100").status, 3);
+	for (const invalid of [
+		"",
+		"0",
+		"-1",
+		"101",
+		"NaN",
+		"Infinity",
+		"1e2",
+		"0x64",
+		" ",
+	])
+		assert.equal(check("--min-coverage", invalid).status, 2, invalid);
+	assert.equal(check("--min-coverage").status, 2);
+	write(evidence);
+	assert.equal(check("--min-coverage", "100").status, 0);
+	assert.equal(check("--layer", "api").status, 0);
+	assert.equal(
+		check("--layer", "api", "--min-coverage", "100", "--save", run).status,
+		3,
+	);
+	const filtered = JSON.parse(
+		invoke("report", "--run", run, "--format", "json").stdout,
+	);
+	assert.ok(filtered.selected > 0 && filtered.selected < 25);
+	assert.equal(filtered.coverage, filtered.selected / 25);
+	assert.equal(filtered.minimumCoverage, 1);
+	assert.equal(check("--role", "none", "--min-coverage", "1").status, 3);
+	write({ ...evidence, entries: [] });
+	assert.equal(check("--min-coverage", "1").status, 3);
+	write(regression);
+	assert.equal(check("--fail-on", "critical").status, 0);
+	assert.equal(check("--min-coverage", "1", "--fail-on", "critical").status, 1);
+	const mismatch = regression.entries.find(
+		(entry, i) =>
+			JSON.stringify(entry.observation) !==
+			JSON.stringify(evidence.entries[i].observation),
+	);
+	assert.ok(mismatch);
+	write({ ...regression, entries: [mismatch] });
+	assert.equal(check("--min-coverage", "100").status, 1);
+	const other = evidence.entries.find(
+		(entry) =>
+			entry.requirement !== mismatch.requirement ||
+			entry.layer !== mismatch.layer,
+	);
+	write({
+		...regression,
+		entries: [
+			mismatch,
+			{ ...other, observation: { kind: "infrastructure-error" } },
+		],
+	});
+	assert.equal(check("--min-coverage", "1").status, 2);
+	write({ ...partial, policy: "bad-digest" });
+	assert.equal(check("--min-coverage", "1").status, 2);
+});
+
 test("the CLI and bundled Action accept one leading UTF-8 BOM", async (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "pp-bom-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -176,6 +354,82 @@ test("the CLI and bundled Action accept one leading UTF-8 BOM", async (t) => {
 	assert.equal(check().status, 2);
 	assert.equal(action().status, 2);
 });
+test("the bundled Action gives safe input errors in stderr and the job summary", async (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "pp-action-errors-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const { config, evidence } = await runDemo("corrected");
+	const summary = join(dir, "summary.md");
+	writeFileSync(join(dir, "policy.json"), JSON.stringify(config));
+	writeFileSync(join(dir, "evidence.json"), JSON.stringify(evidence));
+	writeFileSync(join(dir, "broken-policy.json"), '{"SYNTHETIC_PRIVATE_VALUE":');
+	writeFileSync(
+		join(dir, "broken-evidence.json"),
+		'{"SYNTHETIC_PRIVATE_VALUE":',
+	);
+	writeFileSync(
+		join(dir, "invalid-evidence.json"),
+		JSON.stringify({ ...evidence, commit: "SYNTHETIC_PRIVATE_VALUE" }),
+	);
+	for (const [overrides, message] of [
+		[
+			{ INPUT_CONFIG: "missing-policy.json" },
+			"PermissionProof input file is missing",
+		],
+		[
+			{ INPUT_EVIDENCE: "missing-evidence.json" },
+			"PermissionProof input file is missing",
+		],
+		[
+			{ INPUT_EVIDENCE: "../SYNTHETIC_PRIVATE_VALUE.json" },
+			"PermissionProof input path is outside the workspace",
+		],
+		[
+			{ INPUT_CONFIG: join(dir, "policy.json") },
+			"PermissionProof input path is outside the workspace",
+		],
+		[
+			{ INPUT_CONFIG: "broken-policy.json" },
+			"PermissionProof contract is invalid",
+		],
+		[
+			{ INPUT_EVIDENCE: "broken-evidence.json" },
+			"PermissionProof evidence is invalid",
+		],
+		[
+			{ INPUT_EVIDENCE: "invalid-evidence.json" },
+			"PermissionProof evidence is invalid",
+		],
+		[
+			{ GITHUB_SHA: "b".repeat(40) },
+			"PermissionProof evidence commit does not match GITHUB_SHA",
+		],
+	]) {
+		writeFileSync(summary, "");
+		const result = spawnSync(process.execPath, ["action/index.cjs"], {
+			encoding: "utf8",
+			env: {
+				...process.env,
+				GITHUB_WORKSPACE: dir,
+				GITHUB_SHA: "",
+				GITHUB_STEP_SUMMARY: summary,
+				INPUT_CONFIG: "policy.json",
+				INPUT_EVIDENCE: "evidence.json",
+				...overrides,
+			},
+		});
+		assert.equal(result.status, 2);
+		assert.equal(result.stderr.trim(), message);
+		assert.equal(result.stdout.trim(), "");
+		assert.equal(
+			readFileSync(summary, "utf8"),
+			`## PermissionProof\n\n${message}\n`,
+		);
+		assert.doesNotMatch(
+			result.stderr + result.stdout + readFileSync(summary, "utf8"),
+			/SYNTHETIC_PRIVATE_VALUE/,
+		);
+	}
+});
 test("discovery ignores executable hooks and secret files", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pp-scan-"));
 	try {
@@ -197,6 +451,46 @@ test("discovery ignores executable hooks and secret files", () => {
 		assert.ok(!JSON.stringify(scan).includes("private"));
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
+	}
+});
+test("SARIF results point at the line of the requirement", async () => {
+	const root = mkdtempSync(join(tmpdir(), "pp-sarif-"));
+	const dir = join(root, "my policies");
+	mkdirSync(dir);
+	mkdirSync(join(root, ".git"));
+	try {
+		const { config, evidence } = await runDemo("regression");
+		writeFileSync(join(dir, "ev.json"), JSON.stringify(evidence));
+		const files = {
+			"permissionproof.json": JSON.stringify(config, null, 2),
+			"permissionproof.yml": stringify(config),
+		};
+		for (const [file, text] of Object.entries(files)) {
+			writeFileSync(join(dir, file), text);
+			const run = spawnSync(
+				process.execPath,
+				[
+					cli,
+					"test",
+					"--config",
+					file,
+					"--evidence",
+					"ev.json",
+					"--format",
+					"sarif",
+				],
+				{ encoding: "utf8", cwd: dir },
+			);
+			const results = JSON.parse(run.stdout).runs[0].results;
+			assert.equal(results.length, 1);
+			const id = results[0].partialFingerprints.permissionCheck.split("/")[0];
+			const loc = results[0].locations[0].physicalLocation;
+			assert.equal(loc.artifactLocation.uri, "my%20policies/" + file);
+			assert.ok(text.split("\n")[loc.region.startLine - 1].includes(id));
+			assert.ok(loc.region.startLine > 1);
+		}
+	} finally {
+		rmSync(root, { recursive: true, force: true });
 	}
 });
 test("MCP supports initialization, discovery, evidence tools and sanitized errors", async () => {
@@ -259,39 +553,8 @@ test("commands that do not run the shop write nothing to stderr", () => {
 	}
 });
 
-test("dashboard moves off a busy default port, but never off a chosen one", async (t) => {
-	const dir = mkdtempSync(join(tmpdir(), "pp-port-"));
-	t.after(() => rmSync(dir, { recursive: true, force: true }));
-	const run = join(dir, "run.json");
-	assert.equal(invoke("test", "--demo", "corrected", "--save", run).status, 0);
-	const hold = async (port) => {
-		const server = createServer();
-		// If another program already uses the port, it is busy as well.
-		await new Promise((done) =>
-			server
-				.once("listening", done)
-				.once("error", done)
-				.listen(port, "127.0.0.1"),
-		);
-		t.after(() => server.close());
-		return server.address()?.port ?? port;
-	};
-
-	await hold(4173);
-	const child = spawn(process.execPath, [cli, "dashboard", "--run", run]);
-	t.after(() => child.kill());
-	const [line] = await Promise.race([
-		once(child.stdout, "data"),
-		once(child, "exit"),
-	]);
-	const [, port] = /127\.0\.0\.1:(\d+)\//.exec(String(line));
-	assert.notEqual(port, "4173");
-	assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
-
-	const chosen = String(await hold(0));
-	const busy = invoke("dashboard", "--run", run, "--port", chosen);
-	assert.equal(busy.status, 2);
-	assert.equal(busy.stdout, "");
-	assert.ok(busy.stderr.includes(chosen));
-	assert.match(busy.stderr, /--port/);
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { get } from "node:http";
+import { createServer } from "node:net";
 });

@@ -32,7 +32,7 @@ A **read** observation requires a known-present synthetic fixture, a decision an
 
 | Command | Behavior |
 |---|---|
-| `init --yes --out policy.yml` | Writes a fresh editable template. JSON syntax is valid YAML. Existing files are protected. |
+| `init --yes --out policy.yml` | Writes a commented YAML template for `.yml` or `.yaml`. The default `permissionproof.json` and other filenames use JSON. Existing files are protected. |
 | `discover --root .` | Lists technology markers and paths. Permissions remain unknown until reviewed. |
 | `validate --config policy.yml` | Checks schemas and references. |
 | `test --config policy.yml --evidence evidence.json --save run.json` | Evaluates all declared mappings and persists a reusable run bundle. |
@@ -43,7 +43,11 @@ A **read** observation requires a known-present synthetic fixture, a decision an
 | `compare --before first.json --after next.json` | Reports introduced, persistent, resolved and no-longer-verifiable failures and coverage change. |
 | `doctor`, `version`, `--help` | Inspect the environment, package version or command help. |
 
+Use `test --max-age-seconds 3600` to accept evidence up to one hour old, including exactly one hour. The Action input is `max-age-seconds` and the equivalent core call is `evaluate(config, evidence, { maxAgeSeconds: 3600 })`. Supply a positive whole number of seconds or omit the limit to accept evidence of any age. All evaluations reject timestamps more than 60 seconds ahead of the local clock. Smaller clock differences into the future count as zero age. The text report and Action summary show the age at evaluation time, and JSON includes `evidenceAgeSeconds`. Stale or future evidence outside these limits is an input error (exit 2).
+
 Filter tests by role, resource or layer. `--fail-on` selects low, medium, high or critical. Exit 0 satisfies the configured gate. Exit 1 means a finding meets the threshold, 2 means invalid input or infrastructure failure, and 3 means incomplete evidence or an empty selection. Errors take priority over mismatches, which take priority over missing evidence. A skipped or otherwise incomplete selected check keeps CI from passing. A lower-severity finding can remain visible below the configured gate.
+
+For gradual adoption, explicitly set a minimum declared coverage percentage, for example `permissionproof test --config policy.yml --evidence observations.json --min-coverage 75` (greater than 0 and at most 100). Without this option, the existing strict selected-check gate is unchanged. At or above the goal, undecided selected checks may remain, but they stay undecided in the report; passing this gate is not proof of full verification. In this mode **every observed mismatch fails** (exit 1 regardless of `--fail-on`); infrastructure errors or invalid evidence still return 2, and an empty selection or insufficient declared coverage returns 3. Filters never reduce the declared denominator. Text, Markdown, JSON and HTML reports show the coverage goal and actual coverage; saving a minimum-coverage run preserves the goal and filters when reporting it later. JSON expresses both coverage values as fractions from 0 to 1.
 
 Declared coverage = (passed + failed selected layer checks) / all declared layer checks. Pass rate = passed / (passed + failed), and is undefined with no decided checks. Severity counts group failed layers, so one requirement can contribute multiple findings. Duration is engine evaluation time. The CLI reports four severity counts separately. Compare matches requirement, layer, mapping, actor, role, resource, action, relationship and expectation. A removed or untested failure remains unverified.
 
@@ -51,6 +55,7 @@ Declared coverage = (passed + failed selected layer checks) / all declared layer
 
 - **Firestore**. Install the locked fixture dependencies with `npm ci --prefix examples/firestore`. Run `node scripts/fetch-emulator.mjs` then `node examples/firestore/run.mjs .permissionproof/firestore.jar` with Java 21 installed. It seeds one synthetic receipt and checks the authenticated owner and the guest through the official SDK. The regression rule denies a legitimate owner. Open the saved run with `node dist/cli.js dashboard --run .permissionproof/firestore/regression.json`. The process exits after cleanup.
 - **PostgreSQL**. The integration suite executes the PostgreSQL engine compiled to WebAssembly in PGlite. It creates a fresh database, sets an ordinary role and tests an RLS policy before and after an over-restrictive change. Full Supabase services and hosted PostgreSQL are outside this fixture.
+- **Hidden REST records**. When an endpoint deliberately hides a record with HTTP 404, pass `{ denyOn404: true }` as the fifth argument to `restRead` for that request. Confirm the fixture exists independently and use the denial predicate to recognize the expected JSON error. A missing fixture, an unrecognized error or a 404 without this option stays inconclusive. If the body exposes the record, the observation still reports it as visible and a deny requirement fails.
 - **REST, frontend, and GraphQL**. The shop creates a Fetch Request and calls an in-process handler. Its database oracle reads an independent SQLite view. Component rendering is exercised by the shop and browser test. The separate GraphQL fixture checks a nested field and public sibling in the same result. See the tests for complete executable examples.
 - **Python**. Install the npm CLI first, then run `python -m pip install permissionproof==0.1.0.dev1` with Python 3.9 or newer. The wrapper calls the installed CLI. Its validate, evaluate and report functions work in a project test suite or notebook. Use a trusted executable path. The wrapper preserves failure and incomplete exit codes.
 - **MCP**. Configure a stdio client with `{"command":"npx","args":["-y","permissionproof@0.1.0-dev.1","mcp"]}`. The four read-only tools validate, evaluate, explain or compare inline data. Client UI-specific setup varies.
@@ -69,6 +74,7 @@ steps:
     with:
       config: permissionproof.json
       evidence: evidence.json
+      max-age-seconds: 3600
       fail-on: high
 ```
 

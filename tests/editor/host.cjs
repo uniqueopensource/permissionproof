@@ -26,17 +26,25 @@ exports.run = async function run() {
 	assert.equal(png.readUInt32BE(16), 256);
 	assert.equal(png.readUInt32BE(20), 256);
 	const folder = vscode.workspace.workspaceFolders[0].uri;
-	const uri = vscode.Uri.joinPath(folder, "permissionproof.json");
+	await checkContract(vscode.Uri.joinPath(folder, "permissionproof.json"));
+	const yamlFiles = await vscode.workspace.findFiles("**/*.{yml,yaml}");
+	assert.equal(yamlFiles.length, 3);
+	for (const uri of yamlFiles) {
+		await checkContract(uri);
+	}
+};
+
+async function checkContract(uri) {
 	const doc = await vscode.workspace.openTextDocument(uri);
 	await vscode.window.showTextDocument(doc);
 	const versionLine = doc
 		.getText()
 		.split("\n")
-		.findIndex((line) => line.includes('"version"'));
+		.findIndex((line) => /^\s*"?version"?:/.test(line));
 	const diagnostics = () => vscode.languages.getDiagnostics(uri);
 	await eventually(
 		() => diagnostics().some((d) => d.range.start.line === versionLine),
-		"Expected schema diagnostic on incorrect version",
+		`Expected schema diagnostic on incorrect version in ${uri.path}`,
 	);
 	const edit = new vscode.WorkspaceEdit();
 	const col = doc.lineAt(versionLine).text.indexOf("2");
@@ -52,8 +60,8 @@ exports.run = async function run() {
 		"Schema diagnostic should clear after correction",
 	);
 	const lines = doc.getText().split("\n");
-	const line = lines.findIndex((value) => value.includes('"expect":'));
-	const column = lines[line].indexOf('"allow"') + 2;
+	const line = lines.findIndex((value) => /^\s*"?expect"?:/.test(value));
+	const column = lines[line].indexOf("allow") + 1;
 	assert.ok(line >= 0 && column > 1);
 	await eventually(async () => {
 		const result = await vscode.commands.executeCommand(
@@ -66,8 +74,8 @@ exports.run = async function run() {
 				typeof item.label === "string" ? item.label : item.label.label,
 			).includes("deny"),
 		);
-	}, "Expected schema completion for deny");
+	}, `Expected schema completion for deny in ${uri.path}`);
 	console.log(
-		"Installed VSIX verified: schema diagnostic, correction and completion.",
+		`Verified schema diagnostic, correction and completion for ${uri.path}`,
 	);
-};
+}

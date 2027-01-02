@@ -21,6 +21,7 @@ export async function restRead(
 	fixturePresent: boolean,
 	matches: (body: unknown) => boolean,
 	denial: (body: unknown) => boolean,
+	options: { denyOn404?: boolean } = {},
 ): Promise<Observation> {
 	if (response.status >= 500) return { kind: "infrastructure-error" };
 	let body: unknown;
@@ -31,7 +32,9 @@ export async function restRead(
 	}
 	const visible = matches(body);
 	if (
-		(response.status === 401 || response.status === 403) &&
+		(response.status === 401 ||
+			response.status === 403 ||
+			(response.status === 404 && fixturePresent && options.denyOn404 === true)) &&
 		(visible || denial(body))
 	)
 		return readObservation(fixturePresent, visible, "deny");

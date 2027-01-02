@@ -10,7 +10,23 @@ export const formats = [
 	"csv",
 	"svg",
 ] as const;
-export function format(r: Report, kind: string): string {
+/** Where the contract lives, so SARIF can point at each requirement. */
+export interface Contract {
+	file: string;
+	lines: Record<string, number>;
+}
+export function format(r: Report, kind: string, contract?: Contract): string {
+	const goal =
+		r.minimumCoverage === undefined
+			? []
+			: [
+					"Coverage goal: " +
+						Number((r.minimumCoverage * 100).toPrecision(15)) +
+						"% · Current: " +
+						Number((r.coverage * 100).toPrecision(15)) +
+						"% · " +
+						(r.coverage >= r.minimumCoverage ? "goal met" : "below goal"),
+				];
 	switch (kind) {
 		case "html":
 			return html(r);
@@ -105,6 +121,16 @@ export function format(r: Report, kind: string): string {
 											". " +
 											remediation(x),
 									},
+									...(contract && {
+										locations: [
+											{
+												physicalLocation: {
+													artifactLocation: { uri: contract.file },
+													region: { startLine: contract.lines?.[x.id] ?? 1 },
+												},
+											},
+										],
+									}),
 									partialFingerprints: {
 										permissionCheck: x.id + "/" + x.layer,
 									},
@@ -159,6 +185,7 @@ export function format(r: Report, kind: string): string {
 					" selected / " +
 					r.declared +
 					" declared",
+				...goal,
 				"",
 				"| Requirement | Layer | Expected | Observed | Status |",
 				"|---|---|---|---|---|",
@@ -189,6 +216,7 @@ export function format(r: Report, kind: string): string {
 			return [
 				"PermissionProof  /  " + r.project + "  /  " + r.environment,
 				r.run + "   " + r.timestamp,
+				`Evidence age: ${r.evidenceAgeSeconds} seconds`,
 				"",
 				r.counts.passed +
 					" passed   " +
@@ -202,6 +230,7 @@ export function format(r: Report, kind: string): string {
 					" declared   " +
 					Math.round(r.coverage * 100) +
 					"% coverage",
+				...goal,
 				"",
 				...r.rows
 					.filter((x) => x.status !== "passed")

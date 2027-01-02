@@ -167,7 +167,14 @@ export function html(r: Report, previous?: Report) {
 		metric(
 			"Policy coverage",
 			percent(r.coverage),
-			"Decided / declared checks",
+			"Decided / declared checks" +
+				(r.minimumCoverage === undefined
+					? ""
+					: " · Goal " +
+						Number((r.minimumCoverage * 100).toPrecision(15)) +
+						"% (" +
+						(r.coverage >= r.minimumCoverage ? "met" : "not met") +
+						")"),
 		) +
 		'</div><div class="panels"><section><h2>Check outcomes</h2><div class="stack" role="img" aria-label="Check outcome distribution">' +
 		bars +
@@ -217,12 +224,16 @@ export function html(r: Report, previous?: Report) {
 }
 export function serveDashboard(page: string, port: number) {
 	const server = createServer((req, res) => {
+		const host = req.headers.host?.toLowerCase();
+		const localPort = req.socket.localPort;
 		if (
 			req.method !== "GET" ||
-			req.url !== "/" ||
-			req.headers.host !== "127.0.0.1:" + req.socket.localPort
+			req.url?.split("?", 1)[0] !== "/" ||
+			(host !== `127.0.0.1:${localPort}` && host !== `localhost:${localPort}`)
 		) {
-			res.writeHead(404).end();
+			res
+				.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" })
+				.end("Not found\n");
 			return;
 		}
 		res

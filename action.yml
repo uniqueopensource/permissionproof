@@ -11,6 +11,9 @@ inputs:
   evidence:
     description: Project-relative JSON observations created by your tests
     required: true
+  max-age-seconds:
+    description: Maximum evidence age in whole seconds (unlimited by default). Future timestamps beyond 60 seconds are always rejected.
+    required: false
   fail-on:
     description: Minimum failing severity
     default: low

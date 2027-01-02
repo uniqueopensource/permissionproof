@@ -6,8 +6,17 @@ import {
 	closeSync,
 	lstatSync,
 } from "node:fs";
-import { Ajv } from "ajv";
-import { isAlias, isMap, isPair, parseDocument, visit } from "yaml";
+import { Ajv, type ErrorObject } from "ajv";
+import {
+	LineCounter,
+	isAlias,
+	isMap,
+	isPair,
+	isScalar,
+	isSeq,
+	parseDocument,
+	visit,
+} from "yaml";
 import schema from "./schema.json" with { type: "json" };
 
 export type Layer = "frontend" | "api" | "database";
@@ -37,28 +46,71 @@ export interface Config {
 	requirements: Requirement[];
 }
 const check = new Ajv({ allErrors: false }).compile(schema);
+const checkAll = new Ajv({ allErrors: true }).compile(schema);
 export const isId = (value: unknown): value is string =>
 	typeof value === "string" && /^[a-z][a-z0-9-]{0,47}$/.test(value);
+const maxDiagnostics = 10;
+
+function describeError(input: unknown, error: ErrorObject): string {
+	const { instancePath, keyword, params } = error;
+	let where =
+		instancePath.replace(/^\/identities\/[^/]*/, "/identities/{actor}") || "/";
+	const match = /^\/requirements\/(\d+)(.*)$/.exec(instancePath);
+	if (match) {
+		const index = Number(match[1]);
+		const id = (input as Config).requirements[index]?.id;
+		where = `requirement ${isId(id) ? id : "#" + (index + 1)}${match[2]}`;
+	}
+	let detail = error.message ?? keyword;
+	if (keyword === "required")
+		detail = `missing field ${params.missingProperty}`;
+	if (keyword === "additionalProperties") {
+		const field = params.additionalProperty;
+		detail =
+			/^[a-zA-Z][\w-]{0,47}$/.test(field) &&
+			!instancePath.startsWith("/identities")
+				? `unknown field ${field}`
+				: "unknown field";
+	}
+	if (keyword === "enum")
+		detail = `expected one of ${params.allowedValues.join(", ")}`;
+	if (keyword === "const") detail = `expected ${params.allowedValue}`;
+	return `${where}: ${detail}`;
+}
+
+function invalid(messages: string[], total: number) {
+	if (total > maxDiagnostics)
+		messages.push(`… and ${total - maxDiagnostics} more`);
+	return Error(`Invalid policy at ${messages.join("\n")}`);
+}
+
 export function validate(input: unknown): Config {
-	if (!check(input))
-		throw Error(
-			"Invalid policy at " +
-				(check.errors?.[0]?.instancePath?.replace(
-					/\/identities\/[^/]+/g,
-					"/identities/{actor}",
-				) || "/") +
-				" (" +
-				check.errors?.[0]?.keyword +
-				")",
+	if (!check(input)) {
+		// Avoid pairwise uniqueItems comparisons beyond the schema limit.
+		const list = (input as Partial<Config> | null)?.requirements;
+		const oversized =
+			Array.isArray(list) &&
+			list.length > schema.properties.requirements.maxItems;
+		if (!oversized) checkAll(input);
+		const errors = (oversized ? check.errors : checkAll.errors) ?? [];
+		throw invalid(
+			errors
+				.slice(0, maxDiagnostics)
+				.map((error) => describeError(input, error)),
+			errors.length,
 		);
+	}
 	const config = input as unknown as Config;
 	const seen = new Set<string>();
+	const problems: string[] = [];
 	for (const rule of config.requirements) {
-		if (seen.has(rule.id)) throw Error("Duplicate requirement ID");
+		if (seen.has(rule.id)) problems.push(`Duplicate requirement ID ${rule.id}`);
 		if (!Object.hasOwn(config.identities, rule.actor))
-			throw Error("Unknown actor on " + rule.id);
+			problems.push("Unknown actor on " + rule.id);
 		seen.add(rule.id);
 	}
+	if (problems.length)
+		throw invalid(problems.slice(0, maxDiagnostics), problems.length);
 	return config;
 }
 export function boundedRead(file: string, max = 4_000_000) {
@@ -95,6 +147,23 @@ export function parseConfig(source: string): Config {
 			throw Error("Unsupported configuration structure");
 	});
 	return validate(doc.toJS({ maxAliasCount: 0 }));
+}
+/** 1-based line of each requirement in a YAML/JSON contract, keyed by ID. */
+export function requirementLines(source: string): Record<string, number> {
+	const lineCounter = new LineCounter();
+	const doc = parseDocument(source, { schema: "core", lineCounter });
+	const lines: Record<string, number> = {};
+	const list = doc.get("requirements", true);
+	for (const item of (isSeq(list) ? list.items : []) as unknown[])
+		if (isMap(item)) {
+			const pair = item.items.find(
+				(p) => isScalar(p.key) && p.key.value === "id",
+			);
+			const id = pair?.value;
+			if (isScalar(id) && isScalar(pair?.key) && pair.key.range)
+				lines[String(id.value)] = lineCounter.linePos(pair.key.range[0]).line;
+		}
+	return lines;
 }
 export function loadConfig(file: string) {
 	return parseConfig(boundedRead(file, 2_000_000));

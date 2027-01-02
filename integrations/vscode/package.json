@@ -1,7 +1,7 @@
 {
 	"name": "permissionproof",
 	"displayName": "PermissionProof",
-	"description": "JSON policy completion and validation for PermissionProof",
+	"description": "JSON and YAML policy completion and validation for PermissionProof",
 	"version": "0.2.0",
 	"icon": "icon.png",
 	"publisher": "uniqueoss",
@@ -27,6 +27,16 @@
 				"fileMatch": [
 					"permissionproof.json",
 					"*.permissionproof.json"
+				],
+				"url": "./schemas/schema.json"
+			}
+		],
+		"yamlValidation": [
+			{
+				"fileMatch": [
+					"permissionproof.yml",
+					"permissionproof.yaml",
+					"*.permissionproof.yml"
 				],
 				"url": "./schemas/schema.json"
 			}

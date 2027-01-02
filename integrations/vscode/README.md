@@ -1,6 +1,6 @@
 # PermissionProof for VS Code
 
-Write down who should be allowed to do what in your application. PermissionProof adds JSON suggestions and highlights mistakes as you edit your permission contract.
+Write down who should be allowed to do what in your application. PermissionProof suggests values and highlights mistakes as you edit your permission contract in JSON or YAML.
 
 ## Try it in VS Code
 
@@ -11,6 +11,12 @@ Write down who should be allowed to do what in your application. PermissionProof
 ![VS Code suggests allow and deny for the owner-read rule](https://raw.githubusercontent.com/uniqueopensource/permissionproof/vscode-v0.2.0/integrations/vscode/images/decision-completion.png)
 
 Choose `allow` to record the expected decision. The rule's `layers` list identifies the frontend, API and database checks that supply evidence for it.
+
+## Use YAML contracts
+
+For YAML completion and validation, install [YAML by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) (`code --install-extension redhat.vscode-yaml`). This extension is optional for JSON users.
+
+Open `permissionproof.yml`, `permissionproof.yaml` or a file ending in `.permissionproof.yml` in YAML language mode. The same schema applies automatically. Press **Ctrl+Space** after `expect: ` in a rule to see `allow` and `deny`.
 
 ## Find and fix a contract error
 
@@ -24,7 +30,7 @@ Set `version` back to `1` and save. The warning clears. These screenshots show a
 
 ## Run a permission test
 
-The extension checks the structure of the JSON file. To compare the shop's actual frontend, API and database decisions against its contract, use the companion CLI with Node.js 24.12 or newer.
+The extension checks the structure of the contract. To compare the shop's actual frontend, API and database decisions against its contract, use the companion CLI with Node.js 24.12 or newer.
 
 ```sh
 npx --yes permissionproof@0.1.0-dev.1 test --demo corrected

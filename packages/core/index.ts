@@ -115,7 +115,7 @@ export function evidenceFor(
 		entries,
 	};
 }
-function indexEvidence(config: Config, input: unknown) {
+function indexEvidence(config: Config, input: unknown, maxAgeSeconds?: number) {
 	if (
 		!record(input) ||
 		!keys(input, [
@@ -140,10 +140,10 @@ function indexEvidence(config: Config, input: unknown) {
 		throw Error("Invalid evidence commit");
 	if (
 		typeof input.timestamp !== "string" ||
-		!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(input.timestamp) ||
-		!Number.isFinite(Date.parse(input.timestamp))
+		!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(input.timestamp)
 	)
 		throw Error("Invalid evidence timestamp");
+	const evidenceAgeSeconds = checkAge(input.timestamp, maxAgeSeconds);
 	if (!Array.isArray(input.entries) || input.entries.length > 6000)
 		throw Error("Invalid evidence entries");
 	const known = new Map(config.requirements.map((r) => [r.id, r]));
@@ -169,7 +169,7 @@ function indexEvidence(config: Config, input: unknown) {
 			throw Error(`${location}: Duplicate requirement and layer`);
 		result.set(k, e.observation);
 	}
-	return result;
+	return { observations: result, evidenceAgeSeconds };
 }
 type Verdict = Pick<Row, "observed" | "status" | "reason">;
 function verdict(
@@ -219,14 +219,58 @@ function verdict(
 				: "Decision differs from policy",
 	};
 }
+export class EvidenceAgeError extends Error {}
+
+function validateMaxAge(seconds: number) {
+	if (!Number.isSafeInteger(seconds) || seconds <= 0)
+		throw new EvidenceAgeError(
+			"max-age-seconds must be a positive whole number",
+		);
+	return seconds;
+}
+
+export function parseMaxAgeSeconds(value: string | undefined) {
+	if (value === undefined) return undefined;
+	return validateMaxAge(/^\d+$/.test(value) ? Number(value) : NaN);
+}
+
+const futureToleranceSeconds = 60;
+
+function checkAge(timestamp: string, maxAgeSeconds?: number) {
+	const time = Date.parse(timestamp);
+	if (!Number.isFinite(time)) throw Error("Invalid evidence timestamp");
+	const age = (Date.now() - time) / 1000;
+	if (age < -futureToleranceSeconds)
+		throw new EvidenceAgeError(
+			`Evidence is ${-age} seconds in the future (tolerance ${futureToleranceSeconds} seconds)`,
+		);
+	if (maxAgeSeconds !== undefined && age > validateMaxAge(maxAgeSeconds))
+		throw new EvidenceAgeError(
+			`Stale evidence: age ${age} seconds exceeds maximum ${maxAgeSeconds} seconds`,
+		);
+	return Math.max(0, age);
+}
+
 export function evaluate(
 	policy: Config,
 	input: Evidence,
-	filters: Filters = {},
+	filters: Filters & { maxAgeSeconds?: number } = {},
+	minimumCoverage?: number,
 ) {
+	if (
+		minimumCoverage !== undefined &&
+		(!Number.isFinite(minimumCoverage) ||
+			minimumCoverage <= 0 ||
+			minimumCoverage > 1)
+	)
+		throw Error("Minimum coverage must be greater than 0 and at most 100%");
 	const start = performance.now(),
 		config = validate(policy),
-		observations = indexEvidence(config, input);
+		{ observations, evidenceAgeSeconds } = indexEvidence(
+			config,
+			input,
+			filters.maxAgeSeconds,
+		);
 	const rows: Row[] = [];
 	let declared = 0;
 	for (const r of config.requirements) {
@@ -273,12 +317,14 @@ export function evaluate(
 		commit: input.commit,
 		run: input.run,
 		timestamp: input.timestamp,
+		evidenceAgeSeconds,
 		declared,
 		selected: rows.length,
 		counts,
 		severity,
 		passRate: decided ? counts.passed / decided : null,
 		coverage: decided / declared,
+		...(minimumCoverage === undefined ? {} : { minimumCoverage }),
 		durationMs: Math.round((performance.now() - start) * 100) / 100,
 		rows,
 	};
@@ -291,13 +337,16 @@ export function gate(report: Report, threshold: Severity = "low") {
 		report.rows.some(
 			(r) =>
 				r.status === "failed" &&
-				levels.indexOf(r.severity) >= levels.indexOf(threshold),
+				(report.minimumCoverage !== undefined ||
+					levels.indexOf(r.severity) >= levels.indexOf(threshold)),
 		)
 	)
 		return 1;
 	if (
 		!report.selected ||
-		report.rows.some((r) => !["failed", "passed"].includes(r.status))
+		(report.minimumCoverage === undefined
+			? report.rows.some((r) => !["failed", "passed"].includes(r.status))
+			: report.coverage < report.minimumCoverage)
 	)
 		return 3;
 	return 0;
