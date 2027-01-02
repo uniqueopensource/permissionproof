@@ -452,6 +452,78 @@ test("discovery ignores executable hooks and secret files", () => {
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+test("discovery recognizes OpenAPI yml and framework dependencies", (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "pp-scan-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	writeFileSync(join(dir, "openapi.yml"), "");
+	writeFileSync(
+		join(dir, "package.json"),
+		JSON.stringify({
+			dependencies: {
+				fastify: "1",
+				"@nestjs/core": "1",
+				"@prisma/client": "1",
+			},
+			devDependencies: { "drizzle-orm": "1", svelte: "1", mongoose: "1" },
+		}),
+	);
+	assert.deepEqual(discover(dir).findings, [
+		{ technology: "openapi", path: "openapi.yml", basis: "filename" },
+		...["drizzle", "fastify", "mongoose", "nestjs", "prisma", "svelte"].map(
+			(technology) => ({ technology, path: "package.json", basis: "manifest" }),
+		),
+	]);
+});
+
+test("discovery reads Python dependencies and ignores comments and metadata", (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "pp-scan-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	writeFileSync(
+		join(dir, "pyproject.toml"),
+		`[project]
+name = "django"
+description = """
+[tool.poetry.dependencies]
+django = "*"
+"""
+dependencies = [
+  # "django",
+  "django-filter", # "django"
+  'FastAPI[standard]>=0.100',
+]
+[dependency-groups]
+dev = [{ include-group = "django" }]
+[tool.poetry.dependencies]
+# django = "*"
+`,
+	);
+	writeFileSync(
+		join(dir, "requirements.txt"),
+		"# fastapi\nDjango>=4 # fastapi\n",
+	);
+	assert.deepEqual(discover(dir).findings, [
+		{ technology: "fastapi", path: "pyproject.toml", basis: "manifest" },
+		{ technology: "django", path: "requirements.txt", basis: "manifest" },
+	]);
+});
+
+test("discovery recognizes Python dependency tables and respects the byte limit", (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "pp-scan-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const file = join(dir, "pyproject.toml");
+	const manifest = `[project.optional-dependencies]
+web = ["Django>=4", "django"]
+[tool.poetry.dependencies]
+fastapi = { version = "^0.100" }
+`;
+	writeFileSync(file, manifest);
+	assert.deepEqual(discover(dir).findings, [
+		{ technology: "django", path: "pyproject.toml", basis: "manifest" },
+		{ technology: "fastapi", path: "pyproject.toml", basis: "manifest" },
+	]);
+	writeFileSync(file, manifest.padEnd(100000));
+	assert.deepEqual(discover(dir).findings, []);
+});
 test("SARIF results point at the line of the requirement", async () => {
 	const root = mkdtempSync(join(tmpdir(), "pp-sarif-"));
 	const dir = join(root, "my policies");
