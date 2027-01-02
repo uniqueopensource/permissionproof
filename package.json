@@ -19,6 +19,10 @@
 			"types": "./dist/packages/core/index.d.ts",
 			"import": "./dist/packages/core/index.js"
 		},
+		"./adapters": {
+			"types": "./dist/packages/adapters/index.d.ts",
+			"import": "./dist/packages/adapters/index.js"
+		},
 		"./schema": "./packages/config/schema.json"
 	},
 	"files": [

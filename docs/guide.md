@@ -28,6 +28,24 @@ console.log(evaluate(policy,evidence).counts);
 
 A **read** observation requires a known-present synthetic fixture, a decision and whether the expected specific data appeared. A **change** requires the precondition, whether any state changed, whether the resulting change was intended and the operation's decision. Inspect the persisted result after the operation. A denied mutation with any side effect fails. For unavailable or untested components use one of `skipped`, `unsupported`, `inconclusive` or `infrastructure-error` as the observation kind. Each requirement/layer pair accepts one observation per run. Preserve each policy plus evidence pair when saving history.
 
+### Use the test adapters
+
+The installed package exports `restRead`, `readObservation` and `changeObservation` from `permissionproof/adapters`. Pass `restRead` a response your test already obtained. It reads the JSON body once.
+
+```js
+import { restRead } from 'permissionproof/adapters';
+
+const response = Response.json({ code: 'denied' }, { status: 403 });
+const observation = await restRead(
+  response,
+  true, // The test set up this order and confirmed that it exists.
+  body => body?.id === 'order-17',
+  body => body?.code === 'denied'
+);
+```
+
+Use the returned `observation` in the matching API row of `evidenceFor`. Here the response explicitly denies access and contains no matching order. A non-JSON response is inconclusive, and a server error gives an infrastructure error.
+
 ## CLI and reports
 
 | Command | Behavior |

@@ -18,7 +18,7 @@ import { checkGraphQL } from "../examples/graphql/test.mjs";
 import { demoConfig, runDemo } from "../dist/examples/shop/index.js";
 import { format, formats } from "../dist/packages/reporting/index.js";
 import { discover } from "../dist/packages/discovery/index.js";
-import { restRead } from "../dist/packages/adapters/index.js";
+import { changeObservation, readObservation, restRead } from "permissionproof/adapters";
 import { serveDashboard } from "../dist/packages/dashboard/index.js";
 
 test("dashboard accepts only local hosts at its own port and root path", async (t) => {
@@ -93,6 +93,22 @@ const invoke = (...args) =>
 test("in-process GraphQL field evidence and non-admin PostgreSQL RLS", async () => {
 	assert.equal((await checkGraphQL()).counts.passed, 1);
 	assert.equal((await checkPostgres()).regression.counts.failed, 1);
+});
+test("the public adapters build read and change observations", async () => {
+	const read = await restRead(
+		Response.json({ id: "fixture" }),
+		true,
+		(body) => body.id === "fixture",
+		(body) => body.code === "denied",
+	);
+	assert.deepEqual(read, readObservation(true, true, "allow"));
+	assert.deepEqual(changeObservation(true, false, false, "deny"), {
+		kind: "change",
+		fixturePresent: true,
+		changed: false,
+		intended: false,
+		decision: "deny",
+	});
 });
 test("REST observation rejects ambiguous bodies and service faults", async () => {
 	const run = (r) =>
