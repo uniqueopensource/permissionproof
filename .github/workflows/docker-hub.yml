@@ -18,7 +18,7 @@ jobs:
       IMAGE: uniqueoss/permissionproof
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: "${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}", fetch-depth: 0, persist-credentials: false }
       - name: Build and test
         run: |
